@@ -3,23 +3,34 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Palworld Mobile - Pal Capture</title>
+    <title>Palworld Mobile 3D</title>
     <style>
-        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; background-color: #87ceeb; touch-action: none; }
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; background-color: #87ceeb; touch-action: none; user-select: none; }
+        
+        /* Top UI Header */
         #ui {
-            position: absolute;
-            top: 15px;
-            left: 15px;
-            color: #fff;
-            font-size: 16px;
-            background: rgba(0, 0, 0, 0.65);
-            padding: 12px 18px;
-            border-radius: 12px;
-            pointer-events: none;
-            border: 2px solid #00d2ff;
+            position: absolute; top: 10px; left: 10px; color: #fff;
+            background: rgba(0, 0, 0, 0.65); padding: 10px 15px;
+            border-radius: 10px; pointer-events: none; border: 2px solid #00d2ff;
         }
-        #score { font-weight: bold; color: #00ffff; font-size: 18px; margin-top: 4px; }
-        #instructions { font-size: 12px; color: #e0e0e0; margin-top: 6px; line-height: 1.4; }
+        #score { font-weight: bold; color: #00ffff; font-size: 16px; }
+
+        /* Screen Controls (4 Buttons: 2 Left, 2 Right) */
+        .btn-container-left { position: absolute; bottom: 25px; left: 15px; display: flex; flex-direction: column; gap: 12px; }
+        .btn-container-right { position: absolute; bottom: 25px; right: 15px; display: flex; flex-direction: column; gap: 12px; }
+
+        .game-btn {
+            width: 70px; height: 70px; border-radius: 50%; border: 3px solid #fff;
+            background: rgba(0, 0, 0, 0.6); color: white; font-weight: bold;
+            font-size: 12px; display: flex; align-items: center; justify-content: center;
+            text-align: center; box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+        .game-btn:active { transform: scale(0.92); background: rgba(0, 210, 255, 0.8); }
+
+        #btn-catch { border-color: #00d2ff; background: rgba(0, 150, 255, 0.6); }
+        #btn-release { border-color: #ffcc00; background: rgba(255, 180, 0, 0.6); }
+        #btn-dash { border-color: #ff4757; background: rgba(255, 71, 87, 0.6); }
+        #btn-camera { border-color: #2ed573; background: rgba(46, 213, 115, 0.6); }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -27,15 +38,23 @@
 
     <div id="ui">
         <div>🔥 <b>Palworld Mobile</b></div>
-        <div id="score">Pals Captured: 0</div>
-        <div id="instructions">
-            • Ground par tap karein: <b>Player Walk karega</b><br>
-            • Pal (creature) par tap karein: <b>Pal Sphere se capture karein</b>
-        </div>
+        <div id="score">Pals Captured: 0 | Active Companion: None</div>
+    </div>
+
+    <!-- Left Controls (2 Buttons) -->
+    <div class="btn-container-left">
+        <div class="game-btn" id="btn-dash">🏃<br>DASH</div>
+        <div class="game-btn" id="btn-camera">🎥<br>CAM</div>
+    </div>
+
+    <!-- Right Controls (2 Buttons) -->
+    <div class="btn-container-right">
+        <div class="game-btn" id="btn-release">🐾<br>RELEASE</div>
+        <div class="game-btn" id="btn-catch">🔵<br>CATCH</div>
     </div>
 
     <script>
-        // 1. Scene & Camera Setup
+        // 1. Scene & Setup
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x87ceeb);
 
@@ -44,208 +63,260 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
         document.body.appendChild(renderer.domElement);
 
-        // Lights
-        const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
-        scene.add(ambientLight);
+        // Lighting
+        const ambient = new THREE.AmbientLight(0xffffff, 0.8);
+        scene.add(ambient);
 
-        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-        dirLight.position.set(20, 40, 20);
-        scene.add(dirLight);
+        const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+        sun.position.set(30, 50, 30);
+        scene.add(sun);
 
-        // Ground (Grass)
-        const groundGeo = new THREE.PlaneGeometry(120, 120);
-        const groundMat = new THREE.MeshLambertMaterial({ color: 0x3b7d32 });
-        const ground = new THREE.Mesh(groundGeo, groundMat);
+        // Ground
+        const ground = new THREE.Mesh(
+            new THREE.PlaneGeometry(150, 150),
+            new THREE.MeshLambertMaterial({ color: 0x48bb78 })
+        );
         ground.rotation.x = -Math.PI / 2;
         scene.add(ground);
 
         // Trees
-        for (let i = 0; i < 25; i++) {
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 3), new THREE.MeshLambertMaterial({ color: 0x5c4033 }));
-            const leaves = new THREE.Mesh(new THREE.ConeGeometry(2, 5, 6), new THREE.MeshLambertMaterial({ color: 0x2e5a1c }));
+        for (let i = 0; i < 30; i++) {
             const tree = new THREE.Group();
-            trunk.position.y = 1.5;
-            leaves.position.y = 4.5;
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 3), new THREE.MeshLambertMaterial({ color: 0x6e4d25 }));
+            const leaves = new THREE.Mesh(new THREE.ConeGeometry(2.2, 5, 6), new THREE.MeshLambertMaterial({ color: 0x276749 }));
+            trunk.position.y = 1.5; leaves.position.y = 4.5;
             tree.add(trunk, leaves);
-            tree.position.set((Math.random() - 0.5) * 90, 0, (Math.random() - 0.5) * 90);
+            tree.position.set((Math.random() - 0.5) * 120, 0, (Math.random() - 0.5) * 120);
             scene.add(tree);
         }
 
-        // 2. Custom Player Character (Matching Photo: Red Hair & Brown Waist-cloth)
+        // 2. Realistic Stylized Player Creation
         function createPlayer() {
-            const playerGroup = new THREE.Group();
+            const p = new THREE.Group();
+            const skinMat = new THREE.MeshLambertMaterial({ color: 0xe0a96d });
+            const hairMat = new THREE.MeshLambertMaterial({ color: 0xc0392b });
+            const clothMat = new THREE.MeshLambertMaterial({ color: 0xd4ac0d });
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
 
-            const skinMat = new THREE.MeshLambertMaterial({ color: 0xe5a075 }); // Skin tone
-            const hairMat = new THREE.MeshLambertMaterial({ color: 0xb33915 }); // Reddish-brown Hair
-            const clothMat = new THREE.MeshLambertMaterial({ color: 0xc2a058 }); // Brown Loincloth/wrap
-
-            // Head
+            // Head & Eyes
             const head = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 16), skinMat);
             head.position.y = 1.7;
+            
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+            eyeL.position.set(-0.12, 1.75, 0.32);
+            const eyeR = eyeL.clone(); eyeR.position.x = 0.12;
 
-            // Red Hair Spikes
-            const hair = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.6, 8), hairMat);
-            hair.position.set(0, 1.95, -0.05);
-            hair.rotation.x = -0.2;
+            // Hair Strands
+            const hairGroup = new THREE.Group();
+            for(let i = -2; i <= 2; i++) {
+                const spike = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.5, 5), hairMat);
+                spike.position.set(i * 0.08, 1.95, -0.05);
+                spike.rotation.x = -0.3;
+                hairGroup.add(spike);
+            }
 
-            // Torso
-            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.8), skinMat);
-            torso.position.y = 1.1;
+            // Torso & Wrap Cloth
+            const chest = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.35), skinMat);
+            chest.position.y = 1.15;
 
-            // Waist Cloth (Skirt wrap from photo)
-            const cloth = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 0.45, 12), clothMat);
-            cloth.position.y = 0.62;
+            const cloth = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.5, 12), clothMat);
+            cloth.position.y = 0.65;
 
-            // Legs & Arms
-            const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.6), skinMat);
-            legL.position.set(-0.12, 0.3, 0);
-            const legR = legL.clone();
-            legR.position.x = 0.12;
+            // Limbs
+            const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.65), skinMat);
+            legL.position.set(-0.15, 0.3, 0);
+            const legR = legL.clone(); legR.position.x = 0.15;
 
             const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.7), skinMat);
-            armL.position.set(-0.35, 1.1, 0);
-            const armR = armL.clone();
-            armR.position.x = 0.35;
+            armL.position.set(-0.35, 1.15, 0);
+            const armR = armL.clone(); armR.position.x = 0.35;
 
-            playerGroup.add(head, hair, torso, cloth, legL, legR, armL, armR);
-            return playerGroup;
+            p.add(head, eyeL, eyeR, hairGroup, chest, cloth, legL, legR, armL, armR);
+            return p;
         }
 
         const player = createPlayer();
         scene.add(player);
 
-        // 3. Pals (Creatures)
-        const pals = [];
-        let capturedCount = 0;
+        // 3. Cute & Visible Pal Creature Creation
+        function createPalModel(colorHex, isFox = false) {
+            const pal = new THREE.Group();
+            const bodyMat = new THREE.MeshLambertMaterial({ color: colorHex });
+            const whiteMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+            const blackMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
 
-        function createPal(x, z) {
-            const palGroup = new THREE.Group();
-            const bodyMat = new THREE.MeshLambertMaterial({ color: 0xf39c12 });
-            const earMat = new THREE.MeshLambertMaterial({ color: 0xd35400 });
+            // Body
+            const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 16), bodyMat);
+            body.position.y = 0.5;
 
-            const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 16), bodyMat);
-            body.position.y = 0.4;
+            // Big Eyes
+            const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), whiteMat);
+            eyeL.position.set(-0.2, 0.65, 0.4);
+            const pupilL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), blackMat);
+            pupilL.position.set(-0.2, 0.65, 0.48);
 
-            const earL = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.4, 8), earMat);
-            earL.position.set(-0.25, 0.75, 0);
+            const eyeR = eyeL.clone(); eyeR.position.x = 0.2;
+            const pupilR = pupilL.clone(); pupilR.position.x = 0.2;
+
+            // Ears & Tail
+            const earL = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 8), bodyMat);
+            earL.position.set(-0.3, 0.95, 0);
             earL.rotation.z = -0.3;
+            const earR = earL.clone(); earR.position.x = 0.3; earR.rotation.z = 0.3;
 
-            const earR = earL.clone();
-            earR.position.x = 0.25;
-            earR.rotation.z = 0.3;
+            const tail = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 8), bodyMat);
+            tail.position.set(0, 0.4, -0.5);
 
-            palGroup.add(body, earL, earR);
-            palGroup.position.set(x, 0, z);
-            scene.add(palGroup);
-
-            pals.push(palGroup);
+            pal.add(body, eyeL, eyeR, pupilL, pupilR, earL, earR, tail);
+            return pal;
         }
 
-        // Spawn 6 Pals
-        for (let i = 0; i < 6; i++) {
-            createPal((Math.random() - 0.5) * 50, (Math.random() - 0.5) * 50);
+        // Wild Pals Array
+        const wildPals = [];
+        let capturedPalsCount = 0;
+        let myCompanionPal = null;
+
+        function spawnWildPal(x, z) {
+            const pal = createPalModel(0xff7f50); // Orange Fox Pal
+            pal.position.set(x, 0, z);
+            scene.add(pal);
+            wildPals.push(pal);
         }
 
-        // 4. Pal Sphere Throwing Mechanics
-        let activeSphere = null;
-
-        function throwPalSphere(targetPos) {
-            if (activeSphere) return; // Wait until active sphere finishes
-
-            const sphereGeo = new THREE.SphereGeometry(0.2, 16, 16);
-            const sphereMat = new THREE.MeshPhongMaterial({ color: 0x00d2ff, emissive: 0x0055aa, shininess: 100 });
-            activeSphere = new THREE.Mesh(sphereGeo, sphereMat);
-
-            activeSphere.position.copy(player.position);
-            activeSphere.position.y += 1.2;
-            scene.add(activeSphere);
-
-            const startPos = activeSphere.position.clone();
-            let progress = 0;
-
-            const throwInterval = setInterval(() => {
-                progress += 0.06;
-                activeSphere.position.lerpVectors(startPos, targetPos, progress);
-                activeSphere.position.y += Math.sin(progress * Math.PI) * 1.5; // Throw Arc curve
-
-                if (progress >= 1) {
-                    clearInterval(throwInterval);
-                    checkCapture(targetPos);
-                    scene.remove(activeSphere);
-                    activeSphere = null;
-                }
-            }, 16);
+        // Spawn initial 5 Wild Pals
+        for(let i = 0; i < 5; i++) {
+            spawnWildPal((Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60);
         }
 
-        function checkCapture(hitPos) {
-            for (let i = pals.length - 1; i >= 0; i--) {
-                const pal = pals[i];
-                if (pal.position.distanceTo(hitPos) < 1.5) {
-                    scene.remove(pal);
-                    pals.splice(i, 1);
-                    capturedCount++;
-                    document.getElementById('score').innerText = `Pals Captured: ${capturedCount}`;
-                    
-                    // Respawn a new Pal after 2 seconds
-                    setTimeout(() => {
-                        createPal((Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60);
-                    }, 2000);
-                    break;
-                }
+        // 4. Capture & Release System Logic
+        let isMoving = false;
+        let targetPos = player.position.clone();
+        let moveSpeed = 0.12;
+
+        function catchNearestPal() {
+            let nearestPal = null;
+            let minDist = 8;
+
+            wildPals.forEach(p => {
+                const dist = player.position.distanceTo(p.position);
+                if(dist < minDist) { minDist = dist; nearestPal = p; }
+            });
+
+            if(nearestPal) {
+                // Throw Sphere Effect
+                const sphere = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.25, 16, 16),
+                    new THREE.MeshPhongMaterial({ color: 0x00d2ff, emissive: 0x0077ff })
+                );
+                sphere.position.copy(player.position).add(new THREE.Vector3(0, 1.2, 0));
+                scene.add(sphere);
+
+                let progress = 0;
+                const start = sphere.position.clone();
+                const target = nearestPal.position.clone();
+
+                const timer = setInterval(() => {
+                    progress += 0.08;
+                    sphere.position.lerpVectors(start, target, progress);
+                    sphere.position.y += Math.sin(progress * Math.PI) * 1.5;
+
+                    if(progress >= 1) {
+                        clearInterval(timer);
+                        scene.remove(sphere);
+                        scene.remove(nearestPal);
+                        wildPals.splice(wildPals.indexOf(nearestPal), 1);
+
+                        capturedPalsCount++;
+                        updateUI();
+                        setTimeout(() => spawnWildPal((Math.random() - 0.5) * 70, (Math.random() - 0.5) * 70), 3000);
+                    }
+                }, 20);
             }
         }
 
-        // 5. Controls (Tap to move / Tap Pal to catch)
+        function releaseMyPal() {
+            if(capturedPalsCount <= 0) return;
+
+            if(myCompanionPal) {
+                // If already out, remove companion back to sphere
+                scene.remove(myCompanionPal);
+                myCompanionPal = null;
+            } else {
+                // Summon Companion Pal next to player
+                myCompanionPal = createPalModel(0x00d2ff); // Blue Glowing Companion Pal
+                myCompanionPal.position.copy(player.position).add(new THREE.Vector3(1.5, 0, 1.5));
+                scene.add(myCompanionPal);
+            }
+            updateUI();
+        }
+
+        function updateUI() {
+            const compStatus = myCompanionPal ? "Active 🐾" : "In Sphere 🔵";
+            document.getElementById('score').innerText = `Pals Captured: ${capturedPalsCount} | Active Companion: ${compStatus}`;
+        }
+
+        // 5. Button Click Handlers
+        document.getElementById('btn-catch').addEventListener('click', catchNearestPal);
+        document.getElementById('btn-release').addEventListener('click', releaseMyPal);
+        
+        document.getElementById('btn-dash').addEventListener('click', () => {
+            moveSpeed = moveSpeed === 0.12 ? 0.25 : 0.12; // Toggle Run/Walk
+        });
+
+        let camAngleFar = false;
+        document.getElementById('btn-camera').addEventListener('click', () => {
+            camAngleFar = !camAngleFar;
+        });
+
+        // Touch Ground Movement
         const raycaster = new THREE.Raycaster();
         const mouse = new THREE.Vector2();
-        let targetPlayerPos = player.position.clone();
 
         window.addEventListener('pointerdown', (e) => {
+            if(e.target.tagName === 'DIV') return; // Ignore button clicks
+
             mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
             mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
-
             raycaster.setFromCamera(mouse, camera);
 
-            // Check Pal Click
-            const palMeshes = [];
-            pals.forEach(p => p.traverse(child => { if(child.isMesh) child.palGroup = p; palMeshes.push(child); }));
-
-            const intersectsPals = raycaster.intersectObjects(palMeshes);
-
-            if (intersectsPals.length > 0) {
-                const hitPal = intersectsPals[0].object.palGroup;
-                player.lookAt(hitPal.position.x, player.position.y, hitPal.position.z);
-                throwPalSphere(hitPal.position.clone().add(new THREE.Vector3(0, 0.4, 0)));
-            } else {
-                // Ground Move
-                const intersectsGround = raycaster.intersectObject(ground);
-                if (intersectsGround.length > 0) {
-                    targetPlayerPos.copy(intersectsGround[0].point);
-                    targetPlayerPos.y = 0;
-                }
+            const intersects = raycaster.intersectObject(ground);
+            if(intersects.length > 0) {
+                targetPos.copy(intersects[0].point);
+                targetPos.y = 0;
             }
         });
 
-        // 6. Game Loop
+        // 6. Game Animation Loop
         function animate() {
             requestAnimationFrame(animate);
 
-            // Move player
-            if (player.position.distanceTo(targetPlayerPos) > 0.1) {
-                const dir = targetPlayerPos.clone().sub(player.position).normalize();
-                player.position.add(dir.multiplyScalar(0.12));
-                player.lookAt(targetPlayerPos.x, player.position.y, targetPlayerPos.z);
+            // Player Movement
+            if(player.position.distanceTo(targetPos) > 0.15) {
+                const dir = targetPos.clone().sub(player.position).normalize();
+                player.position.add(dir.multiplyScalar(moveSpeed));
+                player.lookAt(targetPos.x, player.position.y, targetPos.z);
             }
 
-            // Pal bounce animation
-            pals.forEach((pal, idx) => {
-                pal.position.y = Math.sin(Date.now() * 0.004 + idx) * 0.12;
+            // Companion Pal Follows Player
+            if(myCompanionPal) {
+                const followPos = player.position.clone().add(new THREE.Vector3(-1.2, 0, -1.2));
+                if(myCompanionPal.position.distanceTo(followPos) > 0.2) {
+                    const pDir = followPos.sub(myCompanionPal.position).normalize();
+                    myCompanionPal.position.add(pDir.multiplyScalar(moveSpeed * 0.9));
+                    myCompanionPal.lookAt(player.position);
+                }
+                myCompanionPal.position.y = Math.sin(Date.now() * 0.006) * 0.1;
+            }
+
+            // Wild Pals Bounce Idle
+            wildPals.forEach((p, idx) => {
+                p.position.y = Math.sin(Date.now() * 0.003 + idx) * 0.08;
             });
 
-            // Camera follow
-            camera.position.x = player.position.x;
-            camera.position.z = player.position.z + 9;
-            camera.position.y = player.position.y + 6;
+            // Camera Setup
+            const camDist = camAngleFar ? 14 : 9;
+            const camHeight = camAngleFar ? 10 : 6;
+            camera.position.set(player.position.x, player.position.y + camHeight, player.position.z + camDist);
             camera.lookAt(player.position.x, player.position.y + 1, player.position.z);
 
             renderer.render(scene, camera);
